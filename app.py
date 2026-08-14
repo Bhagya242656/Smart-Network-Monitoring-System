@@ -117,6 +117,20 @@ def api_devices():
     devices = get_all_devices()
     return jsonify(devices)
 
+@app.route('/api/devices/summary')
+def api_devices_summary():
+    if not session.get('logged_in'):
+        return jsonify({'error': 'Unauthorized'}), 401
+    devices = get_all_devices()
+    online_count = sum(1 for d in devices if d['status'] == 'online')
+    offline_count = sum(1 for d in devices if d['status'] == 'offline')
+    unknown_count = sum(1 for d in devices if d['status'] == 'unknown')
+    return jsonify({
+        'online': online_count,
+        'offline': offline_count,
+        'unknown': unknown_count
+    })
+
 @app.route('/api/devices/add', methods=['POST'])
 def api_add_device():
     if not session.get('logged_in'):

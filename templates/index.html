@@ -3,17 +3,30 @@
 <head>
     <meta charset="UTF-8">
     <title>Smart Network Monitoring System</title>
+    <div id ="alert-banner" class="alert-banner" style="display:none;"></div>"
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 
     <h1>Smart Network Monitoring System</h1>
-    <p>Live device status dashboard (auto-refreshing every 10 seconds) -<a href="/logout">Logout</a></p>
+    <p>Live device status dashboard (auto-refreshing every 10 seconds) — <a href="/logout">Logout</a></p>
 
     <div class="add-device-form">
         <input type="text" id="device-name" placeholder="Device name (e.g. Laptop)">
         <input type="text" id="device-ip" placeholder="IP address (e.g. 192.168.1.5)">
         <button onclick="addDevice()">Add Device</button>
+    </div>
+
+    <div class="scan-section">
+        <input type="text" id="subnet-base" placeholder="Subnet e.g. 10.216.219" value="10.216.219">
+        <button onclick="scanNetwork()">Scan Network</button>
+        <span id="scan-status"></span>
+    </div>
+
+    <div id="scan-results"></div>
+
+    <div class="chart-container">
+        <canvas id="statusChart"></canvas>
     </div>
 
     <table>
@@ -41,33 +54,51 @@
         </tbody>
     </table>
 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
     <script>
-        async function refreshDevices() {
-            await fetch('/api/devices/check', { method: 'POST' });
-            const response = await fetch('/api/devices');
-            const devices = await response.json();
+        let previousStatuses = {};
 
-            const tableBody = document.getElementById('device-table-body');
-            tableBody.innerHTML = '';
+async function refreshDevices() {
+    await fetch('/api/devices/check', { method: 'POST' });
+    const response = await fetch('/api/devices');
+    const devices = await response.json();
 
-            devices.forEach(device => {
-                const row = document.createElement('tr');
-                row.innerHTML = `
-                    <td>${device.id}</td>
-                    <td>${device.name}</td>
-                    <td>${device.ip_address}</td>
-                    <td><span class="${device.status}">${device.status}</span></td>
-                    <td>${device.last_checked}</td>
-                    <td><button class="delete-btn" onclick="deleteDevice(${device.id})">Delete</button></td>
-                `;
-                tableBody.appendChild(row);
-            });
+    const tableBody = document.getElementById('device-table-body');
+    tableBody.innerHTML = '';
+
+    const justWentOffline = [];
+
+    devices.forEach(device => {
+        // Check if this device just changed from online to offline
+        const prevStatus = previousStatuses[device.id];
+        if (prevStatus === 'online' && device.status === 'offline') {
+            justWentOffline.push(device.name);
         }
+        previousStatuses[device.id] = device.status;
+
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${device.id}</td>
+            <td>${device.name}</td>
+            <td>${device.ip_address}</td>
+            <td><span class="${device.status}">${device.status}</span></td>
+            <td>${device.last_checked}</td>
+            <td><button class="delete-btn" onclick="deleteDevice(${device.id})">Delete</button></td>
+        `;
+        tableBody.appendChild(row);
+    });
+
+    const banner = document.getElementById('alert-banner');
+    if (justWentOffline.length > 0) {
+        banner.textContent = `⚠️ Alert: ${justWentOffline.join(', ')} just went offline!`;
+        banner.style.display = 'block';
+        setTimeout(() => { banner.style.display = 'none'; }, 8000);
+    }
+}
 
         async function addDevice() {
             const nameInput = document.getElementById('device-name');
             const ipInput = document.getElementById('device-ip');
-
             const name = nameInput.value.trim();
             const ip = ipInput.value.trim();
 
@@ -95,7 +126,83 @@
             refreshDevices();
         }
 
+        async function scanNetwork() {
+            const baseIp = document.getElementById('subnet-base').value.trim();
+            const statusEl = document.getElementById('scan-status');
+            const resultsEl = document.getElementById('scan-results');
+
+            if (!baseIp) {
+                alert('Please enter a subnet, e.g. 10.216.219');
+                return;
+            }
+
+            statusEl.textContent = 'Scanning... this may take 10-20 seconds';
+            resultsEl.innerHTML = '';
+
+            const response = await fetch('/api/network/scan', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ base_ip: baseIp })
+            });
+
+            const data = await response.json();
+            statusEl.textContent = `Found ${data.found_devices.length} active device(s)`;
+
+            resultsEl.innerHTML = '';
+            data.found_devices.forEach(ip => {
+                const item = document.createElement('div');
+                item.className = 'scan-result-item';
+                item.innerHTML = `
+                    <span>${ip}</span>
+                    <button onclick="quickAdd('${ip}')">Add to Monitor</button>
+                `;
+                resultsEl.appendChild(item);
+            });
+        }
+
+        async function quickAdd(ip) {
+            await fetch('/api/devices/add', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: `Device ${ip}`, ip_address: ip })
+            });
+            refreshDevices();
+        }
+
+        let statusChart;
+
+        async function updateChart() {
+            const response = await fetch('/api/devices/summary');
+            const data = await response.json();
+
+            const ctx = document.getElementById('statusChart').getContext('2d');
+
+            if (statusChart) {
+                statusChart.data.datasets[0].data = [data.online, data.offline, data.unknown];
+                statusChart.update();
+            } else {
+                statusChart = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Online', 'Offline', 'Unknown'],
+                        datasets: [{
+                            data: [data.online, data.offline, data.unknown],
+                            backgroundColor: ['#16a34a', '#dc2626', '#94a3b8']
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: { position: 'bottom' }
+                        }
+                    }
+                });
+            }
+        }
+
+        updateChart();
         setInterval(refreshDevices, 10000);
+        setInterval(updateChart, 10000);
     </script>
 
 </body>
