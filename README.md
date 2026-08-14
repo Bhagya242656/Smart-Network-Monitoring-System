@@ -2,14 +2,27 @@
 
 A Flask-based web application that monitors network devices in real time, tracking their online/offline status through automated ping checks — with a live auto-refreshing dashboard, network auto-discovery, and full device management.
 
+## 🔗 Live Demo
+
+**Live App:** https://smart-network-monitoring-system.onrender.com  
+*(Login: username `admin`, password `admin123`)*
+
+**GitHub Repo:** https://github.com/Bhagya242656/smart-Network-Monitoring-System
+
+*Note: The free hosting tier may take 30-50 seconds to "wake up" if it hasn't been visited recently.*
+
 ## 🚀 Features
 
 - ✅ Real-time device status monitoring (online/offline) via ICMP ping
+- ✅ Login authentication to protect the dashboard
 - ✅ Auto-refreshing dashboard (updates every 10 seconds, no page reload)
 - ✅ Add/Delete devices directly from the web UI
 - ✅ Network auto-discovery — scans the local subnet and finds all active devices
+- ✅ Live status chart (online vs offline vs unknown)
+- ✅ On-screen alert banner when a device goes offline
+- ✅ Mobile responsive design
 - ✅ SQLite database for persistent storage
-- ✅ Clean, professional dashboard UI
+- ✅ Deployed live on Render
 
 ## 🛠️ Tech Stack
 
@@ -17,12 +30,9 @@ A Flask-based web application that monitors network devices in real time, tracki
 |-------|-----------|
 | Backend | Python, Flask |
 | Database | SQLite |
-| Frontend | HTML, CSS, JavaScript |
+| Frontend | HTML, CSS, JavaScript, Chart.js |
 | Networking | ICMP ping via Python subprocess, multithreaded subnet scanning |
-
-## 📸 Screenshots
-
-*(Add a screenshot of your dashboard here once you take one)*
+| Deployment | Render (Gunicorn) |
 
 ## ⚙️ How It Works
 
@@ -30,6 +40,7 @@ A Flask-based web application that monitors network devices in real time, tracki
 2. A background check pings each device every 10 seconds
 3. Status (online/offline) and last-checked timestamp are updated in the database
 4. The dashboard reflects live status changes without manual refresh
+5. An alert banner appears if a device transitions from online to offline
 
 ## 🏃 Running Locally
 
