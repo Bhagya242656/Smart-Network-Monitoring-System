@@ -1,6 +1,8 @@
 # app.py
 
 from flask import Flask, jsonify, request, render_template, redirect, url_for, session
+import os
+import ipaddress
 import sqlite3
 import subprocess
 import platform
@@ -8,12 +10,16 @@ from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 
 app = Flask(__name__)
-app.secret_key = 'change-this-to-a-random-secret-key'  # needed for sessions
+app.secret_key = os.environ.get('SECRET_KEY') or os.urandom(24)
+USERNAME = os.environ.get('ADMIN_USER', 'admin')
+PASSWORD = os.environ.get('ADMIN_PASSWORD', 'admin123')
+DEMO_MODE = os.environ.get('DEMO_MODE') == '1'
 
-# Simple hardcoded login (fine for a learning project)
-USERNAME = 'admin'
-PASSWORD = 'admin123'
-
+def is_private_ip(value):
+    try:
+        return ipaddress.ip_address(value).is_private
+    except ValueError:
+        return False
 def get_all_devices():
     connection = sqlite3.connect('database/network_monitor.db')
     cursor = connection.cursor()
@@ -135,9 +141,13 @@ def api_devices_summary():
 def api_add_device():
     if not session.get('logged_in'):
         return jsonify({'error': 'Unauthorized'}), 401
+        if DEMO_MODE:
+        return jsonify({'error': 'Disabled in demo'}), 403
     data = request.get_json()
     name = data.get('name')
     ip_address = data.get('ip_address')
+    if not is_private_ip(ip_address):
+        return jsonify({'error': 'Invalid IP'}), 400
     add_device(name, ip_address)
     return jsonify({'message': 'Device added successfully'}), 201
 
@@ -145,6 +155,8 @@ def api_add_device():
 def api_delete_device(device_id):
     if not session.get('logged_in'):
         return jsonify({'error': 'Unauthorized'}), 401
+        if DEMO_MODE:
+        return jsonify({'error': 'Disabled in demo'}), 403
     delete_device(device_id)
     return jsonify({'message': 'Device deleted successfully'})
 
@@ -161,10 +173,14 @@ def api_check_devices():
 def api_scan_network():
     if not session.get('logged_in'):
         return jsonify({'error': 'Unauthorized'}), 401
+        if DEMO_MODE:
+        return jsonify({'error': 'Disabled in demo'}), 403
     data = request.get_json()
     base_ip = data.get('base_ip')
+    if not is_private_ip(f"{base_ip}.1"):
+        return jsonify({'error': 'Invalid network'}), 400
     found_ips = scan_network(base_ip)
     return jsonify({'found_devices': found_ips})
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=False)
