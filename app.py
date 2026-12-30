@@ -141,8 +141,8 @@ def api_devices_summary():
 def api_add_device():
     if not session.get('logged_in'):
         return jsonify({'error': 'Unauthorized'}), 401
-        if DEMO_MODE:
-        return jsonify({'error': 'Disabled in demo'}), 403
+           if DEMO_MODE:
+               return jsonify({'error': 'Disabled in demo'}), 403
     data = request.get_json()
     name = data.get('name')
     ip_address = data.get('ip_address')
@@ -155,8 +155,8 @@ def api_add_device():
 def api_delete_device(device_id):
     if not session.get('logged_in'):
         return jsonify({'error': 'Unauthorized'}), 401
-        if DEMO_MODE:
-        return jsonify({'error': 'Disabled in demo'}), 403
+            if DEMO_MODE:
+                return jsonify({'error': 'Disabled in demo'}), 403
     delete_device(device_id)
     return jsonify({'message': 'Device deleted successfully'})
 
@@ -173,12 +173,12 @@ def api_check_devices():
 def api_scan_network():
     if not session.get('logged_in'):
         return jsonify({'error': 'Unauthorized'}), 401
-        if DEMO_MODE:
-        return jsonify({'error': 'Disabled in demo'}), 403
+            if DEMO_MODE:
+                return jsonify({'error': 'Disabled in demo'}), 403
     data = request.get_json()
     base_ip = data.get('base_ip')
-    if not is_private_ip(f"{base_ip}.1"):
-        return jsonify({'error': 'Invalid network'}), 400
+         if not is_private_ip(f"{base_ip}.1"):
+                return jsonify({'error': 'Invalid network'}), 400
     found_ips = scan_network(base_ip)
     return jsonify({'found_devices': found_ips})
 
