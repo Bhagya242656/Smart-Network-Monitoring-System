@@ -1,105 +1,55 @@
-# app.py
-
 from flask import Flask, jsonify, request, render_template, redirect, url_for, session
-import os
-import ipaddress
 import sqlite3
 import subprocess
 import platform
+import os
+import ipaddress
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY') or os.urandom(24)
+
 USERNAME = os.environ.get('ADMIN_USER', 'admin')
 PASSWORD = os.environ.get('ADMIN_PASSWORD', 'admin123')
 DEMO_MODE = os.environ.get('DEMO_MODE') == '1'
+DB = 'database/network_monitor.db'
 
 def is_private_ip(value):
     try:
         return ipaddress.ip_address(value).is_private
     except ValueError:
         return False
+
+def run_query(sql, params=()):
+    connection = sqlite3.connect(DB)
+    rows = connection.execute(sql, params).fetchall()
+    connection.commit()
+    connection.close()
+    return rows
+
 def get_all_devices():
-    connection = sqlite3.connect('database/network_monitor.db')
-    cursor = connection.cursor()
-    cursor.execute('SELECT id, name, ip_address, status, last_checked FROM devices')
-    rows = cursor.fetchall()
-    connection.close()
-
-    devices = []
-    for row in rows:
-        devices.append({
-            'id': row[0],
-            'name': row[1],
-            'ip_address': row[2],
-            'status': row[3],
-            'last_checked': row[4]
-        })
-    return devices
-
-def add_device(name, ip_address):
-    connection = sqlite3.connect('database/network_monitor.db')
-    cursor = connection.cursor()
-    cursor.execute(
-        'INSERT INTO devices (name, ip_address, status) VALUES (?, ?, ?)',
-        (name, ip_address, 'unknown')
-    )
-    connection.commit()
-    connection.close()
-
-def delete_device(device_id):
-    connection = sqlite3.connect('database/network_monitor.db')
-    cursor = connection.cursor()
-    cursor.execute('DELETE FROM devices WHERE id = ?', (device_id,))
-    connection.commit()
-    connection.close()
+    rows = run_query('SELECT id, name, ip_address, status, last_checked FROM devices')
+    keys = ['id', 'name', 'ip_address', 'status', 'last_checked']
+    return [dict(zip(keys, row)) for row in rows]
 
 def ping_device(ip_address):
     param = '-n' if platform.system().lower() == 'windows' else '-c'
-    command = ['ping', param, '1', ip_address]
-    result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return result.returncode == 0
-
-def update_device_status(device_id, ip_address):
-    is_online = ping_device(ip_address)
-    status = 'online' if is_online else 'offline'
-    timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-
-    connection = sqlite3.connect('database/network_monitor.db')
-    cursor = connection.cursor()
-    cursor.execute(
-        'UPDATE devices SET status = ?, last_checked = ? WHERE id = ?',
-        (status, timestamp, device_id)
-    )
-    connection.commit()
-    connection.close()
-
-def scan_network(base_ip):
-    ips_to_scan = [f"{base_ip}.{i}" for i in range(1, 255)]
-    found_devices = []
-    with ThreadPoolExecutor(max_workers=50) as executor:
-        results = executor.map(ping_device, ips_to_scan)
-    for ip, is_online in zip(ips_to_scan, results):
-        if is_online:
-            found_devices.append(ip)
-    return found_devices
-
-# ===== LOGIN ROUTES =====
+    try:
+        result = subprocess.run(['ping', param, '1', ip_address],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        return result.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     error = None
     if request.method == 'POST':
-        entered_username = request.form.get('username')
-        entered_password = request.form.get('password')
-
-        if entered_username == USERNAME and entered_password == PASSWORD:
+        if request.form.get('username') == USERNAME and request.form.get('password') == PASSWORD:
             session['logged_in'] = True
             return redirect(url_for('home'))
-        else:
-            error = 'Invalid username or password'
-
+        error = 'Invalid username or password'
     return render_template('login.html', error=error)
 
 @app.route('/logout')
@@ -107,80 +57,65 @@ def logout():
     session.pop('logged_in', None)
     return redirect(url_for('login'))
 
-# ===== MAIN ROUTES (protected) =====
-
 @app.route('/')
 def home():
     if not session.get('logged_in'):
         return redirect(url_for('login'))
-    devices = get_all_devices()
-    return render_template('index.html', devices=devices)
+    return render_template('index.html', devices=get_all_devices())
+
+@app.before_request
+def protect_api():
+    if not request.path.startswith('/api/'):
+        return None
+    if not session.get('logged_in'):
+        return jsonify({'error': 'Unauthorized'}), 401
+    blocked = ('/api/devices/add', '/api/devices/delete', '/api/network/scan')
+    if DEMO_MODE and request.path.startswith(blocked):
+        return jsonify({'error': 'Disabled in demo'}), 403
 
 @app.route('/api/devices')
 def api_devices():
-    if not session.get('logged_in'):
-        return jsonify({'error': 'Unauthorized'}), 401
-    devices = get_all_devices()
-    return jsonify(devices)
+    return jsonify(get_all_devices())
 
 @app.route('/api/devices/summary')
 def api_devices_summary():
-    if not session.get('logged_in'):
-        return jsonify({'error': 'Unauthorized'}), 401
-    devices = get_all_devices()
-    online_count = sum(1 for d in devices if d['status'] == 'online')
-    offline_count = sum(1 for d in devices if d['status'] == 'offline')
-    unknown_count = sum(1 for d in devices if d['status'] == 'unknown')
-    return jsonify({
-        'online': online_count,
-        'offline': offline_count,
-        'unknown': unknown_count
-    })
+    statuses = [d['status'] for d in get_all_devices()]
+    return jsonify({s: statuses.count(s) for s in ('online', 'offline', 'unknown')})
 
 @app.route('/api/devices/add', methods=['POST'])
 def api_add_device():
-    if not session.get('logged_in'):
-        return jsonify({'error': 'Unauthorized'}), 401
-           if DEMO_MODE:
-               return jsonify({'error': 'Disabled in demo'}), 403
     data = request.get_json()
     name = data.get('name')
     ip_address = data.get('ip_address')
     if not is_private_ip(ip_address):
         return jsonify({'error': 'Invalid IP'}), 400
-    add_device(name, ip_address)
+    run_query('INSERT INTO devices (name, ip_address, status) VALUES (?, ?, ?)',
+              (name, ip_address, 'unknown'))
     return jsonify({'message': 'Device added successfully'}), 201
 
 @app.route('/api/devices/delete/<int:device_id>', methods=['DELETE'])
 def api_delete_device(device_id):
-    if not session.get('logged_in'):
-        return jsonify({'error': 'Unauthorized'}), 401
-            if DEMO_MODE:
-                return jsonify({'error': 'Disabled in demo'}), 403
-    delete_device(device_id)
+    run_query('DELETE FROM devices WHERE id = ?', (device_id,))
     return jsonify({'message': 'Device deleted successfully'})
 
 @app.route('/api/devices/check', methods=['POST'])
 def api_check_devices():
-    if not session.get('logged_in'):
-        return jsonify({'error': 'Unauthorized'}), 401
-    devices = get_all_devices()
-    for device in devices:
-        update_device_status(device['id'], device['ip_address'])
+    for device in get_all_devices():
+        status = 'online' if ping_device(device['ip_address']) else 'offline'
+        timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        run_query('UPDATE devices SET status = ?, last_checked = ? WHERE id = ?',
+                  (status, timestamp, device['id']))
     return jsonify({'message': 'All devices checked successfully'})
 
 @app.route('/api/network/scan', methods=['POST'])
 def api_scan_network():
-    if not session.get('logged_in'):
-        return jsonify({'error': 'Unauthorized'}), 401
-            if DEMO_MODE:
-                return jsonify({'error': 'Disabled in demo'}), 403
-    data = request.get_json()
-    base_ip = data.get('base_ip')
-         if not is_private_ip(f"{base_ip}.1"):
-                return jsonify({'error': 'Invalid network'}), 400
-    found_ips = scan_network(base_ip)
-    return jsonify({'found_devices': found_ips})
+    base_ip = request.get_json().get('base_ip')
+    if not is_private_ip(f"{base_ip}.1"):
+        return jsonify({'error': 'Invalid network'}), 400
+    ips = [f"{base_ip}.{i}" for i in range(1, 255)]
+    with ThreadPoolExecutor(max_workers=50) as executor:
+        results = list(executor.map(ping_device, ips))
+    return jsonify({'found_devices': [ip for ip, online in zip(ips, results) if online]})
 
 if __name__ == '__main__':
     app.run(debug=False)
