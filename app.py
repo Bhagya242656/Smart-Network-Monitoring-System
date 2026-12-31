@@ -65,13 +65,8 @@ def home():
 
 @app.before_request
 def protect_api():
-    if not request.path.startswith('/api/'):
-        return None
-    if not session.get('logged_in'):
+    if request.path.startswith('/api/') and not session.get('logged_in'):
         return jsonify({'error': 'Unauthorized'}), 401
-   blocked = ('/api/devices/delete', '/api/network/scan')
-    if DEMO_MODE and request.path.startswith(blocked):
-        return jsonify({'error': 'Disabled in demo'}), 403
 
 @app.route('/api/devices')
 def api_devices():
@@ -95,10 +90,14 @@ def api_add_device():
         return jsonify({'error': 'Demo limit reached'}), 403
     run_query('INSERT INTO devices (name, ip_address, status) VALUES (?, ?, ?)',
               (name, ip_address, 'unknown'))
+    new_id = run_query('SELECT MAX(id) FROM devices')[0][0]
+    session['added'] = session.get('added', []) + [new_id]
     return jsonify({'message': 'Device added successfully'}), 201
 
 @app.route('/api/devices/delete/<int:device_id>', methods=['DELETE'])
 def api_delete_device(device_id):
+    if DEMO_MODE and device_id not in session.get('added', []):
+        return jsonify({'error': 'Sample device'}), 403
     run_query('DELETE FROM devices WHERE id = ?', (device_id,))
     return jsonify({'message': 'Device deleted successfully'})
 
@@ -120,12 +119,12 @@ def api_scan_network():
     base_ip = request.get_json().get('base_ip')
     if not is_private_ip(f"{base_ip}.1"):
         return jsonify({'error': 'Invalid network'}), 400
+    if DEMO_MODE:
+        return jsonify({'found_devices': [f"{base_ip}.{i}" for i in (1, 5, 10)]})
     ips = [f"{base_ip}.{i}" for i in range(1, 255)]
     with ThreadPoolExecutor(max_workers=50) as executor:
         results = list(executor.map(ping_device, ips))
     return jsonify({'found_devices': [ip for ip, online in zip(ips, results) if online]})
-
-
 @app.context_processor
 def demo_flag():
     return {'demo_mode': DEMO_MODE}
