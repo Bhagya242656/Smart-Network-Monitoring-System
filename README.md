@@ -13,7 +13,7 @@ A Flask-based web application that monitors network devices in real time, tracki
 
 **Note:** In the live demo, status and scan results are simulated. Run locally for real ping monitoring.
 
-![Dashboard](dashboard.png)
+![Dashboard](dashboard.png.png)
 ## 🚀 Features
 
 - ✅ Real-time device status monitoring (online/offline) via ICMP ping
