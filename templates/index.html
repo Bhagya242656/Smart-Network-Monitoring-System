@@ -7,6 +7,19 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+    {% if demo_mode %}
+<div style="background:#fff3cd;color:#664d03;padding:10px;text-align:center">
+  Public demo: Add, Delete and Scan are disabled for security.
+</div>
+<script>
+const realFetch = window.fetch;
+window.fetch = async (...args) => {
+  const res = await realFetch(...args);
+  if (res.status === 403) alert('This action is disabled in the public demo.');
+  return res;
+};
+</script>
+{% endif %}
 
     <h1>Smart Network Monitoring System</h1>
     <p>Live device status dashboard (auto-refreshing every 10 seconds) — <a href="/logout">Logout</a></p>
