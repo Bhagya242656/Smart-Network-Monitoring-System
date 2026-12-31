@@ -101,7 +101,11 @@ def api_delete_device(device_id):
 @app.route('/api/devices/check', methods=['POST'])
 def api_check_devices():
     for device in get_all_devices():
-        status = 'online' if ping_device(device['ip_address']) else 'offline'
+        if DEMO_MODE:
+            online = device['id'] % 3 != 0
+        else:
+            online = ping_device(device['ip_address'])
+        status = 'online' if online else 'offline'
         timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         run_query('UPDATE devices SET status = ?, last_checked = ? WHERE id = ?',
                   (status, timestamp, device['id']))
