@@ -125,6 +125,19 @@ def api_scan_network():
     with ThreadPoolExecutor(max_workers=50) as executor:
         results = list(executor.map(ping_device, ips))
     return jsonify({'found_devices': [ip for ip, online in zip(ips, results) if online]})
+    def reset_demo():
+    run_query('DELETE FROM devices')
+    samples = [('Home Router', '192.168.1.1'),
+               ('Office Laptop', '192.168.1.10'),
+               ('Printer', '192.168.1.20'),
+               ('Phone', '192.168.1.30'),
+               ('Google DNS', '8.8.8.8')]
+    for name, ip in samples:
+        run_query('INSERT INTO devices (name, ip_address, status) VALUES (?, ?, ?)',
+                  (name, ip, 'unknown'))
+
+if DEMO_MODE:
+    reset_demo()
 @app.context_processor
 def demo_flag():
     return {'demo_mode': DEMO_MODE}
