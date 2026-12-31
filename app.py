@@ -15,12 +15,6 @@ PASSWORD = os.environ.get('ADMIN_PASSWORD', 'admin123')
 DEMO_MODE = os.environ.get('DEMO_MODE') == '1'
 DB = 'database/network_monitor.db'
 
-def is_private_ip(value):
-    try:
-        return ipaddress.ip_address(value).is_private
-    except ValueError:
-        return False
-
 def run_query(sql, params=()):
     connection = sqlite3.connect(DB)
     rows = connection.execute(sql, params).fetchall()
@@ -33,6 +27,12 @@ def get_all_devices():
     keys = ['id', 'name', 'ip_address', 'status', 'last_checked']
     return [dict(zip(keys, row)) for row in rows]
 
+def is_private_ip(value):
+    try:
+        return ipaddress.ip_address(value).is_private
+    except ValueError:
+        return False
+
 def ping_device(ip_address):
     param = '-n' if platform.system().lower() == 'windows' else '-c'
     try:
@@ -41,6 +41,27 @@ def ping_device(ip_address):
         return result.returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
+
+def reset_demo():
+    run_query('DELETE FROM devices')
+    samples = [('Home Router', '192.168.1.1'), ('Office Laptop', '192.168.1.10'),
+               ('Printer', '192.168.1.20'), ('Phone', '192.168.1.30'),
+               ('Google DNS', '8.8.8.8')]
+    for name, ip in samples:
+        run_query('INSERT INTO devices (name, ip_address, status) VALUES (?, ?, ?)',
+                  (name, ip, 'unknown'))
+
+if DEMO_MODE:
+    reset_demo()
+
+@app.context_processor
+def demo_flag():
+    return {'demo_mode': DEMO_MODE}
+
+@app.before_request
+def protect_api():
+    if request.path.startswith('/api/') and not session.get('logged_in'):
+        return jsonify({'error': 'Unauthorized'}), 401
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
@@ -62,11 +83,6 @@ def home():
     if not session.get('logged_in'):
         return redirect(url_for('login'))
     return render_template('index.html', devices=get_all_devices())
-
-@app.before_request
-def protect_api():
-    if request.path.startswith('/api/') and not session.get('logged_in'):
-        return jsonify({'error': 'Unauthorized'}), 401
 
 @app.route('/api/devices')
 def api_devices():
@@ -97,7 +113,7 @@ def api_add_device():
 @app.route('/api/devices/delete/<int:device_id>', methods=['DELETE'])
 def api_delete_device(device_id):
     if DEMO_MODE and device_id not in session.get('added', []):
-        return jsonify({'error': 'Sample device'}), 403
+        return jsonify({'error': 'Sample devices cannot be deleted'}), 403
     run_query('DELETE FROM devices WHERE id = ?', (device_id,))
     return jsonify({'message': 'Device deleted successfully'})
 
@@ -125,22 +141,6 @@ def api_scan_network():
     with ThreadPoolExecutor(max_workers=50) as executor:
         results = list(executor.map(ping_device, ips))
     return jsonify({'found_devices': [ip for ip, online in zip(ips, results) if online]})
-    def reset_demo():
-    run_query('DELETE FROM devices')
-    samples = [('Home Router', '192.168.1.1'),
-               ('Office Laptop', '192.168.1.10'),
-               ('Printer', '192.168.1.20'),
-               ('Phone', '192.168.1.30'),
-               ('Google DNS', '8.8.8.8')]
-    for name, ip in samples:
-        run_query('INSERT INTO devices (name, ip_address, status) VALUES (?, ?, ?)',
-                  (name, ip, 'unknown'))
 
-if DEMO_MODE:
-    reset_demo()
-@app.context_processor
-def demo_flag():
-    return {'demo_mode': DEMO_MODE}
-    
 if __name__ == '__main__':
     app.run(debug=False)
