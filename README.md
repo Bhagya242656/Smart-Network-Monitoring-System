@@ -11,6 +11,9 @@ A Flask-based web application that monitors network devices in real time, tracki
 
 *Note: The free hosting tier may take 30-50 seconds to "wake up" if it hasn't been visited recently.*
 
+**Note:** In the live demo, status and scan results are simulated. Run locally for real ping monitoring.
+
+![Dashboard](dashboard.png.png)
 ## 🚀 Features
 
 - ✅ Real-time device status monitoring (online/offline) via ICMP ping
