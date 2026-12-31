@@ -86,7 +86,7 @@ def api_add_device():
         return jsonify({'error': 'Invalid name'}), 400
     if not is_private_ip(ip_address):
         return jsonify({'error': 'Invalid IP'}), 400
-    if DEMO_MODE and len(get_all_devices()) >= 8:
+    if DEMO_MODE and len(get_all_devices()) >= 20:
         return jsonify({'error': 'Demo limit reached'}), 403
     run_query('INSERT INTO devices (name, ip_address, status) VALUES (?, ?, ?)',
               (name, ip_address, 'unknown'))
