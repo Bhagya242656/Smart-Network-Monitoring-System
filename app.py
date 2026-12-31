@@ -121,5 +121,8 @@ def api_scan_network():
         results = list(executor.map(ping_device, ips))
     return jsonify({'found_devices': [ip for ip, online in zip(ips, results) if online]})
 
-if __name__ == '__main__':
+
+@app.context_processor
+def demo_flag():
+    return {'demo_mode': DEMO_MODE}if __name__ == '__main__':
     app.run(debug=False)
