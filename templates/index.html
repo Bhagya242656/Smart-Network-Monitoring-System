@@ -15,7 +15,7 @@
 const realFetch = window.fetch;
 window.fetch = async (...args) => {
   const res = await realFetch(...args);
-  if (res.status === 403) alert('Sample devices cannot be deleted.');
+  if (res.status === 403) res.clone().json().then(d => alert(d.error));
   return res;
 };
 </script>
