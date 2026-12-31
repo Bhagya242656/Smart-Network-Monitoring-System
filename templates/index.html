@@ -9,13 +9,13 @@
 <body>
     {% if demo_mode %}
 <div style="background:#fff3cd;color:#664d03;padding:10px;text-align:center">
-  Public demo: you can add up to 8 devices(private IP,e.g.192.168.1.5). Delete and Scan are disabled for security.
+  Public demo: status and scan results are simulated. You can delete only devices you added.
 </div>
 <script>
 const realFetch = window.fetch;
 window.fetch = async (...args) => {
   const res = await realFetch(...args);
-  if (res.status === 403) alert('This action is disabled in the public demo.');
+  if (res.status === 403) alert('Sample devices cannot be deleted.');
   return res;
 };
 </script>
