@@ -85,10 +85,14 @@ def api_devices_summary():
 @app.route('/api/devices/add', methods=['POST'])
 def api_add_device():
     data = request.get_json()
-    name = data.get('name')
+    name = str(data.get('name') or '').strip()
     ip_address = data.get('ip_address')
+    if not (0 < len(name) <= 30 and name.replace(' ', '').isalnum()):
+        return jsonify({'error': 'Invalid name'}), 400
     if not is_private_ip(ip_address):
         return jsonify({'error': 'Invalid IP'}), 400
+    if DEMO_MODE and len(get_all_devices()) >= 8:
+        return jsonify({'error': 'Demo limit reached'}), 403
     run_query('INSERT INTO devices (name, ip_address, status) VALUES (?, ?, ?)',
               (name, ip_address, 'unknown'))
     return jsonify({'message': 'Device added successfully'}), 201
