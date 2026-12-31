@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <title>Smart Network Monitoring System</title>
-    <div id ="alert-banner" class="alert-banner" style="display:none;"></div>"
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+    <div id="alert-banner" class="alert-banner" style="display:none;"></div>
     {% if demo_mode %}
 <div style="background:#fff3cd;color:#664d03;padding:10px;text-align:center">
   Public demo: status and scan results are simulated. You can delete only devices you added.
