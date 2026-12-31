@@ -124,5 +124,7 @@ def api_scan_network():
 
 @app.context_processor
 def demo_flag():
-    return {'demo_mode': DEMO_MODE}if __name__ == '__main__':
+    return {'demo_mode': DEMO_MODE}
+    
+if __name__ == '__main__':
     app.run(debug=False)
