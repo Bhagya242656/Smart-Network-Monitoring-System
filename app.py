@@ -82,7 +82,7 @@ def api_add_device():
     data = request.get_json()
     name = str(data.get('name') or '').strip()
     ip_address = data.get('ip_address')
-    if not (0 < len(name) <= 30 and name.replace(' ', '').isalnum()):
+    if not (0 < len(name) <= 30 and all(c.isalnum() or c in ' .-_()' for c in name)):
         return jsonify({'error': 'Invalid name'}), 400
     if not is_private_ip(ip_address):
         return jsonify({'error': 'Invalid IP'}), 400
