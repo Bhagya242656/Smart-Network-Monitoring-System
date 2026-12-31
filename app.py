@@ -69,7 +69,7 @@ def protect_api():
         return None
     if not session.get('logged_in'):
         return jsonify({'error': 'Unauthorized'}), 401
-    blocked = ('/api/devices/add', '/api/devices/delete', '/api/network/scan')
+   blocked = ('/api/devices/delete', '/api/network/scan')
     if DEMO_MODE and request.path.startswith(blocked):
         return jsonify({'error': 'Disabled in demo'}), 403
 
